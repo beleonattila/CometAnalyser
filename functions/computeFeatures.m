@@ -26,7 +26,7 @@ function Table = computeFeatures(Maski_Origj, Maski_Cometj, Maski_Tailj,Maski_He
 % EXAMPLE OF USAGE:
 % parameters = computeFeatures(Maski_Origj, Maski_Cometj, Maski_Tailj,
 %            Maski_Headj, Maski_Classj, Imgi_Name, [0, 255, 0, 255], Cellj)
-% Copyright © 2022 Filippo Piccinini and Attila Beleon.
+% Copyright Â© 2022 Filippo Piccinini and Attila Beleon.
 % Contacts: filippo.piccinini85@gmail.com and beleonattila@gmail.com
 % All rights reserved.
 %
@@ -45,6 +45,28 @@ function Table = computeFeatures(Maski_Origj, Maski_Cometj, Maski_Tailj,Maski_He
 % negligence or otherwise) arising in any way out of the use of this
 % software, even if advised of the possibility of such damage.
 
+
+%#function data_Comet_Area_inPixels
+%#function data_Comet_Max_Length_inPixels
+%#function data_Comet_Mean_Intensity
+%#function data_Comet_Sphericity
+%#function data_Comet_Std_Intensity
+%#function data_Comet_Sum_Intensities
+%#function data_Head_Area_inPixels
+%#function data_Head_Max_Length_inPixels
+%#function data_Head_Mean_Intensity
+%#function data_Head_PercentDNA
+%#function data_Head_Sphericity
+%#function data_Head_Std_Intensity
+%#function data_Head_Sum_Intensities
+%#function data_Tail_Area_inPixels
+%#function data_Tail_Extent_Moment
+%#function data_Tail_Length_Max_Direction_Line_inPixels
+%#function data_Tail_Mean_Intensity
+%#function data_Tail_Olive_Moment
+%#function data_Tail_PercentDNA
+%#function data_Tail_Std_Intensity
+%#function data_Tail_Sum_Intensities
 
 % Check if there are functions
 Table.ImageName = char(Imgi_Name);
