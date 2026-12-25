@@ -128,9 +128,8 @@ else % Comet selected by clicking on it has been segmented and classified alread
         MaskComet = logical(MaskComet);
         MaskHead = logical(MaskHead);
     else
-        BWim = logical(app.comet_handles.Imgs_Stretched(:,:,2,IndImgShown));
         coor = app.selectedComet.param.coor;
-        isolatedCometMaskLayer = bwselect(BWim,coor(1),coor(2),4);
+        isolatedCometMaskLayer = selectAutomaticObject(app.comet_handles.Imgs_Stretched(:,:,2,IndImgShown), coor);
         MaskComet = isolatedCometMaskLayer(BB2(1,1):BB2(2,1),BB2(2,2):BB2(1,2));
         MaskHead = logical(app.comet_handles.Imgs_Stretched(BB2(1,1):BB2(2,1),BB2(2,2):BB2(1,2),3,IndImgShown));
         MaskHead(~MaskComet) = 0;

@@ -78,7 +78,7 @@ if cometIdxTail < 255
         return
     end
 else % Predicted mask (green and magenta)
-    BW2 = bwselect(app.comet_handles.Imgs_Stretched(:,:,2,app.comet_handles.IndImgShown),coor(1),coor(2));
+    BW2 = selectAutomaticObject(app.comet_handles.Imgs_Stretched(:,:,2,app.comet_handles.IndImgShown), coor);
     [maskRow, maskCol] = find(BW2==1);
     BB = [min(maskRow), max(maskCol);...
         max(maskRow), min(maskCol)];

@@ -48,7 +48,7 @@ for i = 1:app.comet_handles.NumImages
     waitbar(0,wb,sprintf('Adding segmented comets to "Unclassified" class. Please wait...\n%d / %d images',i,app.comet_handles.NumImages))
     tempIm = app.comet_handles.Imgs_Stretched(:,:,2,i);
     BW2 = tempIm == 255;
-    L = bwlabel(BW2);
+    L = labelAutomaticObjects(BW2);
     numOfObj = max(L,[],'all');
     for j = 1:numOfObj
         waitbar(j/numOfObj,wb,sprintf('Adding segmented comets to "Unclassified" class. Please wait...\n%d / %d images',i,app.comet_handles.NumImages))
