@@ -40,23 +40,13 @@ cometIdxTail = app.comet_handles.Imgs_Stretched(coor(2),coor(1),2,app.comet_hand
 IndImgShown = app.comet_handles.IndImgShown;
 if cometIdxTail < 255
     classNames = fieldnames(app.comet_handles.Classes);
-    classIdx = [];
-    for i = 1:numel(classNames)
-        if ~isempty(app.comet_handles.Classes.(classNames{i}).Members)
-            imFileter = strcmp({app.comet_handles.Classes.(classNames{i}).Members.ImName},app.comet_handles.ImgsNames{app.comet_handles.IndImgShown});
-            cometIDFilter = [app.comet_handles.Classes.(classNames{i}).Members.cometID] == cometIdxTail;
-            if any(imFileter & cometIDFilter)
-                idToShow = find(imFileter & cometIDFilter);
-                classIdx = i;
-                break
-            end
-        end
-    end
+    [classIdx, idToShow] = findCometClass(app.comet_handles.Classes, ...
+        app.comet_handles.ImgsNames{app.comet_handles.IndImgShown}, cometIdxTail);
     
     if ~isempty(classIdx)
         while numel(idToShow)>1
             warndlg('Duplictaion deleted!')
-            app.comet_handles.Classes.(classNames{i}).Members(idToShow(end)) = [];
+            app.comet_handles.Classes.(classNames{classIdx}).Members(idToShow(end)) = [];
             idToShow(end) = [];
         end
         
@@ -68,7 +58,7 @@ if cometIdxTail < 255
         
         BB = [xMin, yMax;...
             xMax, yMin];
-        cometProp = app.comet_handles.Classes.(classNames{i}).Members(idToShow);
+        cometProp = app.comet_handles.Classes.(classNames{classIdx}).Members(idToShow);
         app.selectedComet.param.coor = coor;
         [bool, errorString] = ROI_processing(app, BB, [], cometProp);
         if bool == 0

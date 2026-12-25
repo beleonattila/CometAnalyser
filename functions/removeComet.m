@@ -38,25 +38,16 @@ bool = 0;
 
 if ~strcmp(app.selectedComet.className,'Prediction')    
     classNames = fieldnames(app.comet_handles.Classes);
-    classIdx = [];
     % Find the index of the selected comet in the class structure
-    for i = 1:numel(classNames)
-        if ~isempty(app.comet_handles.Classes.(classNames{i}).Members)
-            imFileter = strcmp({app.comet_handles.Classes.(classNames{i}).Members.ImName},app.comet_handles.ImgsNames{app.comet_handles.IndImgShown});
-            cometIDFilter = [app.comet_handles.Classes.(classNames{i}).Members.cometID] == app.selectedComet.param.cometID;
-            if any(imFileter & cometIDFilter)
-                idToShow = find(imFileter & cometIDFilter);
-                classIdx = i;
-                break
-            end
-        end
-    end
+    [classIdx, idToShow] = findCometClass(app.comet_handles.Classes, ...
+        app.comet_handles.ImgsNames{app.comet_handles.IndImgShown}, ...
+        app.selectedComet.param.cometID);
     if isempty(classIdx)
         warnString = {'Corrupted class structure!'};
         return
     end
     % Delete the selected comet from the class
-    app.comet_handles.Classes.(classNames{i}).Members(idToShow)= [];
+    app.comet_handles.Classes.(classNames{classIdx}).Members(idToShow) = [];
 end
 
 cometID = app.selectedComet.param.cometID;

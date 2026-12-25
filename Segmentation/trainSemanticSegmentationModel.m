@@ -36,8 +36,6 @@ function [bool, message, savedModelPath] = trainSemanticSegmentationModel(patchP
 %   [bool, msg] = trainSemanticSegmentationModel(
 %       'data/patches', 'models/pretrained.mat', 'models/', opts);
 
-global progressDLG
-
 bool          = 0;
 message       = [];
 savedModelPath = '';
@@ -52,36 +50,11 @@ cmap       = [1 0 0; 0 0 1; 0 0 0];
 % -------------------------------------------------------------------------
 % Validate patch folder
 % -------------------------------------------------------------------------
-imgDir = fullfile(patchPath, 'Images');
-mskDir = fullfile(patchPath, 'Masks');
-
-if ~exist(imgDir, 'dir') || ~exist(mskDir, 'dir')
-    message = {'Patch folder structure invalid.'; ...
-               'Expected Images/ and Masks/ subfolders.'; ...
-               'Please run preprocessPatchDataset first.'};
+[imgDir, mskDir, ~, message] = validatePatchFolder(patchPath, true);
+if ~isempty(message)
     return
 end
-
-imgFiles = dir(fullfile(imgDir, '*.tif'));
-mskFiles = dir(fullfile(mskDir, '*.png'));
-
-if isempty(imgFiles)
-    message = {'No .tif patch files found in Images/.'; ...
-               'Please run preprocessPatchDataset first.'};
-    return
-end
-
-if numel(imgFiles) < 6
-    message = {'Not enough patches for training (minimum 6).'; ...
-               'Please annotate more images and re-run preprocessPatchDataset.'};
-    return
-end
-
-if numel(imgFiles) ~= numel(mskFiles)
-    message = {sprintf('Image/mask count mismatch: %d images, %d masks.', ...
-                numel(imgFiles), numel(mskFiles))};
-    return
-end
+message = [];
 
 % -------------------------------------------------------------------------
 % Validate pre-trained model
@@ -102,16 +75,9 @@ end
 % Load pre-trained model
 % -------------------------------------------------------------------------
 try
-    data = load(preTrainedModelPath);
-    if isfield(data, 'net')
-        net = data.net;
-    elseif isfield(data, 'netFinal')
-        net = data.netFinal;
-    elseif isfield(data, 'netAvg')
-        net = data.netAvg;
-    else
-        message = {'No valid network found in model file.'; ...
-                   'Expected field: net, netFinal, or netAvg.'};
+    [net, ~, loadMessage] = loadSegmentationModel(preTrainedModelPath);
+    if ~isempty(loadMessage)
+        message = loadMessage;
         return
     end
     fprintf('Pre-trained model loaded: %s\n', preTrainedModelPath);
@@ -182,7 +148,7 @@ fprintf('Split — Train: %d  Val: %d  Test: %d\n', ...
 % Loss function
 % -------------------------------------------------------------------------
 % Fixed: matches expert training loss balance; changing risks destabilizing fine-tuning.
-lossFunc = @(Y, T) combinedLoss(Y, T, 0.7, 0.3);
+lossFunc = @(Y, T) combinedLoss(Y, T, 0.7, 0.3, 1);
 
 % -------------------------------------------------------------------------
 % Augmentation parameters — fixed to match pre-trained model training conditions.
@@ -324,40 +290,4 @@ end
 
 clear progressDLG
 bool = 1;
-end
-
-% =========================================================================
-% LOCAL FUNCTIONS
-% =========================================================================
-
-function img = readPatchImage(filename)
-img = imread(filename);
-img = single(img);
-if max(img(:)) > 1
-    img = img / 255;
-end
-img = reshape(img, size(img,1), size(img,2), 1);
-end
-
-% -------------------------------------------------------------------------
-function loss = combinedLoss(Y, T, dw, cw)
-epsilon = 1e-6;
-Ys = stripdims(Y);
-Ts = stripdims(T);
-
-intersection = sum(Ys .* Ts, [1 2]);
-denominator  = sum(Ys, [1 2]) + sum(Ts, [1 2]);
-dicePerClass = 1 - (2 * intersection + epsilon) ./ (denominator + epsilon);
-diceLossVal  = mean(dicePerClass, 'all');
-
-if ndims(Ys) == 4
-    dataFormat = 'SSCB';
-else
-    dataFormat = 'SSC';
-end
-
-ceSum  = crossentropy(Ys, Ts, 'DataFormat', dataFormat, 'Reduction', 'sum');
-ceLoss = ceSum / (size(Ys,1) * size(Ys,2) * max(1, size(Ys,4)));
-
-loss = dw * diceLossVal + cw * ceLoss;
 end

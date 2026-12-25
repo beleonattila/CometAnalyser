@@ -1,7 +1,28 @@
+% RUN_EXPERT_TRAINING k-fold expert training with selective weight averaging.
+%
+% Developer script, not reachable from the GUI or the compiled binary.
+% Run it from the repository root.
+%
+% Set any of these in the workspace before running to override the defaults:
+%   dataset_root       folder that holds TrainingSet_new_patches and receives run_*
+%   continue_from_run  previous run folder to warm-start from, '' for a fresh start
+% Otherwise the defaults below reproduce exactly what the script used to do,
+% resolved relative to this file instead of a hard-coded C:\ path.
+% The sample datasets now live under the git-ignored images folder, e.g.
+%   images\SampleImages02_SilverStanined\SampleImages02_SilverStanined\2026_SegmentationModel
+% so point `dataset_root` there (or at your own dataset) before running.
+
 %% PATHS
-opts.patchPath           = 'C:\Projects\CometAnalyser\SampleImages02_SilverStanined\SampleImages02_SilverStanined\SegmentationModel\TrainingSet_new_patches';
+% The defaults go straight into opts, never into the override variables. If
+% they did, they would stay in the workspace and steer the next run.
+if exist('dataset_root', 'var') && ~isempty(dataset_root)
+    opts.outputPath      = dataset_root;
+else
+    opts.outputPath      = fullfile(fileparts(fileparts(mfilename('fullpath'))), ...
+        'SampleImages02_SilverStanined', 'SampleImages02_SilverStanined', 'SegmentationModel');
+end
+opts.patchPath           = fullfile(opts.outputPath, 'TrainingSet_new_patches');
 opts.preTrainedModelPath = '';    % reserved for future warm-start; unused in k-fold expert training
-opts.outputPath          = 'C:\Projects\CometAnalyser\SampleImages02_SilverStanined\SampleImages02_SilverStanined\SegmentationModel';
 
 %% ARCHITECTURE
 opts.encoderDepth        = 4;
@@ -20,8 +41,12 @@ opts.rngSeed             = 428;
 opts.testFraction        = 0.15;
 opts.validationPatience  = 6;
 opts.averagingThreshold  = 0.05;    % selective weight averaging threshold
-opts.continueFromRun     = fullfile(opts.outputPath, 'run_20260503_235055');  % path to previous run, empty = fresh start
-% opts.continueFromRun  = '';       % uncomment for fresh start
+if exist('continue_from_run', 'var')
+    opts.continueFromRun = continue_from_run;
+else
+    % path to a previous run, '' = fresh start
+    opts.continueFromRun = fullfile(opts.outputPath, 'run_20260503_235055');
+end
 
 % Use warmup only for fresh training, not continuation
 if ~isempty(opts.continueFromRun)

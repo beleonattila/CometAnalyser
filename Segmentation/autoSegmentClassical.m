@@ -22,20 +22,8 @@ message = [];
 % -------------------------------------------------------------------------
 % Determine which images to segment
 % -------------------------------------------------------------------------
-idx = false(app.comet_handles.NumImages, 1);
-
-if strcmp(method, 'single')
-    i = app.comet_handles.IndImgShown;
-    if ~any(app.comet_handles.Imgs_Stretched(:,:,2,i), 'all')
-        idx(i) = true;
-    end
-elseif strcmp(method, 'multi')
-    for j = 1:app.comet_handles.NumImages
-        if ~any(app.comet_handles.Imgs_Stretched(:,:,2,j), 'all')
-            idx(j) = true;
-        end
-    end
-end
+idx = selectUnannotatedImages(app.comet_handles.Imgs_Stretched, ...
+    app.comet_handles.NumImages, method, app.comet_handles.IndImgShown);
 
 if ~any(idx)
     if strcmp(method, 'single')
@@ -50,12 +38,12 @@ end
 % -------------------------------------------------------------------------
 % Read segmentation params from app settings
 % -------------------------------------------------------------------------
-thMode       = app.comet_handles.flag_ThresholdMode;
-thHeadMode   = app.comet_handles.flag_ThresholdHeadMode;
-CometThAdd   = app.comet_handles.CometThAddFactor;
-CometDiskDil = app.comet_handles.CometSizeDiskDilation;
-HeadThAdd    = app.comet_handles.HeadThAddFactor;
-HeadDiskDil  = app.comet_handles.HeadSizeDiskDilation;
+params.flag_ThresholdMode     = app.comet_handles.flag_ThresholdMode;
+params.flag_ThresholdHeadMode = app.comet_handles.flag_ThresholdHeadMode;
+params.CometThAddFactor       = app.comet_handles.CometThAddFactor;
+params.CometDiskDilation      = app.comet_handles.CometSizeDiskDilation;
+params.HeadThAddFactor        = app.comet_handles.HeadThAddFactor;
+params.HeadDiskDilation       = app.comet_handles.HeadSizeDiskDilation;
 minObjectSize = app.comet_handles.segmentationOptions.minObjectSize;
 
 % -------------------------------------------------------------------------
@@ -81,21 +69,10 @@ for i = 1:numIm2Segment
         % --- Step 1: Threshold full image ---
         ImgFlat = ImgFiltered(:);
 
-        if thMode == 1
-            thresh = graythresh(ImgFlat);
-        elseif thMode == 2
-            [counts, binLocations] = imhist(ImgFlat);
-            BinThresh = HistoTriangleThreshold(counts, 'Left', 'Right', 0);
-            thresh = binLocations(BinThresh) / length(binLocations);
-        else
-            thOtsu = graythresh(ImgFlat);
-            [counts, binLocations] = imhist(ImgFlat);
-            BinThresh = HistoTriangleThreshold(counts, 'Left', 'Right', 0);
-            thTri = binLocations(BinThresh) / length(binLocations);
-            thresh = (thOtsu + thTri) / 2;
-        end
+        % 1=Otsu, 2=Triangle, else the average of the two.
+        thresh = computeAutoThreshold(ImgFlat, params.flag_ThresholdMode);
 
-        BinThresh = thresh * 255 + CometThAdd;
+        BinThresh = thresh * 255 + params.CometThAddFactor;
         BinThresh = max(0, min(255, BinThresh));
         thresh    = BinThresh / 255;
         BWfull    = imbinarize(ImgFiltered, thresh);
@@ -141,75 +118,12 @@ for i = 1:numIm2Segment
 
 
         % --- Step 4-5: Per-object adaptive ROI segmentation ---
-        segmentedComet = zeros(size(Img), 'uint8');
-        segmentedHead  = zeros(size(Img), 'uint8');
-
+        boxes = zeros(numel(validIdx), 4);
         for j = 1:numel(validIdx)
-            blobIdx  = validIdx(j);
-            centroid = props(blobIdx).Centroid;  % [col, row]
-            cr       = round(centroid(2));
-            cc       = round(centroid(1));
-
-            % Use oriented extent to size the ROI
-            % MajorAxisLength covers the full comet length (head + tail)
-            % MinorAxisLength covers the width
-            % Add padding proportional to the object size
-            majorLen  = props(blobIdx).MajorAxisLength;
-            minorLen  = props(blobIdx).MinorAxisLength;
-            orient    = props(blobIdx).Orientation;  % degrees from horizontal
-
-            % Padding: 30% of major axis or minROIsize, whichever is larger
-            pad = max(round(majorLen * 2), minROIsize);
-
-            % Project major axis unit vector onto row/col
-            orientRad    = deg2rad(orient);
-            majorUnitCol =  cos(orientRad);  % col component of major axis direction
-            majorUnitRow = -sin(orientRad);  % row component (negative: image y is flipped)
-
-            % Half-extents along major and minor axes with padding
-            halfMajor = round(majorLen/2) + pad;
-            halfMinor = round(minorLen/2) + pad;
-
-            % Extent in row and col directions:
-            % Major axis contributes along its projection
-            % Minor axis contributes perpendicular to it
-            halfRow = round(abs(halfMajor * majorUnitRow) + abs(halfMinor * majorUnitCol));
-            halfCol = round(abs(halfMajor * majorUnitCol) + abs(halfMinor * majorUnitRow));
-
-            % Extract ROI
-            r1 = max(1,     cr - halfRow);
-            r2 = min(H_img, cr + halfRow);
-            c1 = max(1,     cc - halfCol);
-            c2 = min(W_img, cc + halfCol);
-
-            ROIimg  = ImgFiltered(r1:r2, c1:c2);
-            ROIsegm = uint8(labeled(r1:r2, c1:c2) == blobIdx);
-
-            if ~any(ROIsegm(:))
-                continue
-            end
-
-            [MaskComet, ~] = segmentComet(ROIimg, ROIsegm, ...
-                CometThAdd, CometDiskDil, thMode);
-
-            if ~any(MaskComet(:))
-                continue
-            end
-
-            [MaskHead, ~] = segmentHead(ROIimg, MaskComet, ...
-                HeadThAdd, HeadDiskDil, thHeadMode);
-
-            % Write back
-            cometROI = segmentedComet(r1:r2, c1:c2);
-            cometROI(MaskComet > 0) = 255;
-            segmentedComet(r1:r2, c1:c2) = cometROI;
-
-            if ~isempty(MaskHead) && any(MaskHead(:))
-                headROI = segmentedHead(r1:r2, c1:c2);
-                headROI(MaskHead > 0) = 255;
-                segmentedHead(r1:r2, c1:c2) = headROI;
-            end
+            boxes(j, :) = adaptiveRoi(props(validIdx(j)), minROIsize, H_img, W_img);
         end
+        [segmentedComet, segmentedHead] = segmentLabeledObjects( ...
+            ImgFiltered, labeled, validIdx, boxes, params);
 
         % Write results to app
         app.comet_handles.Imgs_Stretched(:,:,2,imgIdx) = segmentedComet;
@@ -228,21 +142,36 @@ end
 
 if ishandle(wb), close(wb); end
 
-message = {'Segmentation complete.'; ''; ...
-           [num2str(numIm2Segment), ' image(s) processed.']};
-if ~isempty(failedImages)
-    failedList   = strjoin(arrayfun(@num2str, failedImages, 'UniformOutput', false), ', ');
-    message{end+1} = '';
-    message{end+1} = ['WARNING: ' num2str(numel(failedImages)) ' image(s) failed (index): ' failedList];
-end
+message = segmentationSummary(numIm2Segment, failedImages);
 bool = 1;
 end
 
-% =========================================================================
-% LOCAL FUNCTIONS
-% =========================================================================
+% -------------------------------------------------------------------------
+function box = adaptiveRoi(prop, minROIsize, H_img, W_img)
+% ROI [r1 r2 c1 c2] around one blob, sized by its oriented extent.
+% MajorAxisLength covers the full comet length (head + tail),
+% MinorAxisLength covers the width.
+cr       = round(prop.Centroid(2));      % Centroid is [col, row]
+cc       = round(prop.Centroid(1));
+majorLen = prop.MajorAxisLength;
+minorLen = prop.MinorAxisLength;
 
-function result = touchesBorder(mask)
-result = any(mask(1,:)) || any(mask(end,:)) || ...
-         any(mask(:,1)) || any(mask(:,end));
+% Padding: twice the major axis or minROIsize, whichever is larger
+pad = max(round(majorLen * 2), minROIsize);
+
+% Major axis unit vector projected onto row/col
+orientRad    = deg2rad(prop.Orientation);
+majorUnitCol =  cos(orientRad);
+majorUnitRow = -sin(orientRad);          % negative: image y is flipped
+
+% Half-extents along the major and minor axes, with padding
+halfMajor = round(majorLen/2) + pad;
+halfMinor = round(minorLen/2) + pad;
+
+% The minor axis contributes perpendicular to the major one
+halfRow = round(abs(halfMajor * majorUnitRow) + abs(halfMinor * majorUnitCol));
+halfCol = round(abs(halfMajor * majorUnitCol) + abs(halfMinor * majorUnitRow));
+
+box = [max(1, cr - halfRow), min(H_img, cr + halfRow), ...
+       max(1, cc - halfCol), min(W_img, cc + halfCol)];
 end

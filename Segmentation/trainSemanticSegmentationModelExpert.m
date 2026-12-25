@@ -65,35 +65,13 @@ cmap       = [1 0 0; 0 0 1; 0 0 0];  % head=red tail=blue bg=black
 % -------------------------------------------------------------------------
 % Validate patch folder structure
 % -------------------------------------------------------------------------
-imgDir = fullfile(patchPath, 'Images');
-mskDir = fullfile(patchPath, 'Masks');
-
-if ~exist(imgDir, 'dir') || ~exist(mskDir, 'dir')
-    message = {'Patch folder structure invalid.'; ...
-               'Expected Images/ and Masks/ subfolders.'};
+[imgDir, mskDir, numPatchFiles, message] = validatePatchFolder(patchPath, false);
+if ~isempty(message)
     return
 end
+message = [];
 
-imgFiles = dir(fullfile(imgDir, '*.tif'));
-mskFiles = dir(fullfile(mskDir, '*.png'));
-
-if isempty(imgFiles)
-    message = {'No .tif patch files found in Images/.'};
-    return
-end
-
-if numel(imgFiles) ~= numel(mskFiles)
-    message = {sprintf('Image/mask count mismatch: %d images, %d masks.', ...
-                numel(imgFiles), numel(mskFiles))};
-    return
-end
-
-if numel(imgFiles) < 6
-    message = {'Not enough patches for training (minimum 6).'};
-    return
-end
-
-fprintf('Found %d patch pairs in: %s\n', numel(imgFiles), patchPath);
+fprintf('Found %d patch pairs in: %s\n', numPatchFiles, patchPath);
 
 % -------------------------------------------------------------------------
 % Build full datastores
@@ -165,7 +143,7 @@ fprintf('K-fold: k=%d (dataset size=%d)\n\n', k, numRemain);
 % -------------------------------------------------------------------------
 % Loss function
 % -------------------------------------------------------------------------
-lossFunc = @(Y, T) combinedLoss(Y, T, diceWeight, ceWeight);
+lossFunc = @(Y, T) combinedLoss(Y, T, diceWeight, ceWeight, 0);
 
 % -------------------------------------------------------------------------
 % Augmentation parameters — from expertOptions, with sensible defaults
@@ -354,17 +332,6 @@ end
 % LOCAL FUNCTIONS
 % =========================================================================
 
-function img = readPatchImage(filename)
-% Load single-precision TIFF patch and ensure [H x W x 1] single
-img = imread(filename);
-img = single(img);
-if max(img(:)) > 1
-    img = img / 255;
-end
-img = reshape(img, size(img,1), size(img,2), 1);
-end
-
-% -------------------------------------------------------------------------
 function k = determineKFolds(numSamples)
 if numSamples < 20
     k = numSamples;       % leave-one-out
@@ -453,30 +420,4 @@ if isfield(opts, field)
 else
     val = default;
 end
-end
-
-% -------------------------------------------------------------------------
-function loss = combinedLoss(Y, T, dw, cw)
-    epsilon = 1e-6;
-
-    Ys = stripdims(Y);
-    Ts = stripdims(T);
-
-    % Sum over spatial dimensions [1 2], keep class [3] and batch [4]
-    intersection = sum(Ys .* Ts, [1 2]);
-    denominator  = sum(Ys, [1 2]) + sum(Ts, [1 2]);
-    dicePerClass = 1 - (2 * intersection + epsilon) ./ (denominator + epsilon);
-    diceLossVal  = mean(dicePerClass, 'all');
-
-    % CE — format depends on whether batch dim exists
-    if ndims(Ys) == 4
-        dataFormat = 'SSCB';
-    else
-        dataFormat = 'SSC';
-    end
-
-    ceSum  = crossentropy(Ys, Ts, 'DataFormat', dataFormat, 'Reduction', 'sum');
-    ceLoss = ceSum / (size(Ys,1) * size(Ys,2) * size(Ys,4));
-
-    loss = dw * diceLossVal + cw * ceLoss;
 end

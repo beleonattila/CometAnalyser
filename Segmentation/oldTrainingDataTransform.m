@@ -33,16 +33,7 @@ for i = 1:numel(files)
     [~, name, ~] = fileparts(files(i).name);
     outPath = fullfile(outputPath, 'Images', [name, '.tif']);
 
-    t = Tiff(outPath, 'w');
-    t.setTag('Photometric',         Tiff.Photometric.MinIsBlack);
-    t.setTag('ImageLength',         size(img, 1));
-    t.setTag('ImageWidth',          size(img, 2));
-    t.setTag('BitsPerSample',       32);
-    t.setTag('SampleFormat',        Tiff.SampleFormat.IEEEFP);
-    t.setTag('SamplesPerPixel',     1);
-    t.setTag('PlanarConfiguration', Tiff.PlanarConfiguration.Chunky);
-    t.write(img);
-    t.close();
+    writeSingleTiff(outPath, img);
 
     fprintf('Processed %d/%d: %s\n', i, numel(files), files(i).name);
 end

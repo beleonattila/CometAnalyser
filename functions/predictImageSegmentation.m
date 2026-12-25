@@ -36,89 +36,22 @@ end
 % -------------------------------------------------------------------------
 % Load model
 % -------------------------------------------------------------------------
-try
-    dlgHandle = msgbox('Loading the model, please wait...', 'Loading', 'help');
-
-    % Memory check (Windows only)
-    if ispc
-        sysMem        = memory;
-        modelFileInfo = dir(app.comet_handles.segmentationOptions.modelPath);
-        if sysMem.MaxPossibleArrayBytes < modelFileInfo.bytes
-            if ishandle(dlgHandle), close(dlgHandle); end
-            message = {'Not enough memory to load the segmentation model.'};
-            return
-        end
-    end
-
-    data = load(app.comet_handles.segmentationOptions.modelPath);
-
-    % Flexible network field detection — supports net, netFinal, netAvg
-    if isfield(data, 'net')
-        net = data.net;
-    elseif isfield(data, 'netFinal')
-        net = data.netFinal;
-    elseif isfield(data, 'netAvg')
-        net = data.netAvg;
-    else
-        if ishandle(dlgHandle), close(dlgHandle); end
-        message = {'No valid network found in model file.'; ...
-                   'Expected field: net, netFinal, or netAvg.'};
-        return
-    end
-
-    % Load metadata saved during training
-    if ~isfield(data, 'classNames') || ~isfield(data, 'patchSize')
-        if ishandle(dlgHandle), close(dlgHandle); end
-        message = {'Model file is missing classNames or patchSize metadata.'; ...
-                   'Please retrain using the current pipeline.'};
-        return
-    end
-
-    classNames = data.classNames;
-    patchSize  = data.patchSize;
-
-catch me
-    if ishandle(dlgHandle), close(dlgHandle); end
-    message = {me.message; ''; ...
-               'Please select a valid model in Segmentation Options.'};
+[net, classNames, patchSize, message] = openModel( ...
+    app.comet_handles.segmentationOptions.modelPath);
+if ~isempty(message)
     return
 end
-
-if ishandle(dlgHandle), close(dlgHandle); end
 
 % -------------------------------------------------------------------------
 % Detect execution environment
 % -------------------------------------------------------------------------
-useGPU = false;
-env = app.comet_handles.segmentationOptions.ExecutionEnvironment;
-if strcmp(env, 'auto') || strcmp(env, 'gpu') || strcmp(env, 'multi-gpu')
-    try
-        g = gpuDevice;
-        if g.DeviceSupported
-            useGPU = true;
-        end
-    catch
-        % No compatible GPU available — fall back to CPU silently
-    end
-end
+useGPU = gpuWanted(app.comet_handles.segmentationOptions.ExecutionEnvironment);
 
 % -------------------------------------------------------------------------
 % Determine which images to segment
 % -------------------------------------------------------------------------
-idx = false(app.comet_handles.NumImages, 1);
-
-if strcmp(method, 'single')
-    i = app.comet_handles.IndImgShown;
-    if ~any(app.comet_handles.Imgs_Stretched(:,:,2,i), 'all')
-        idx(i) = true;
-    end
-elseif strcmp(method, 'multi')
-    for j = 1:app.comet_handles.NumImages
-        if ~any(app.comet_handles.Imgs_Stretched(:,:,2,j), 'all')
-            idx(j) = true;
-        end
-    end
-end
+idx = selectUnannotatedImages(app.comet_handles.Imgs_Stretched, ...
+    app.comet_handles.NumImages, method, app.comet_handles.IndImgShown);
 
 if ~any(idx)
     if strcmp(method, 'single')
@@ -134,14 +67,7 @@ end
 % -------------------------------------------------------------------------
 % Build post-processing params from app settings
 % -------------------------------------------------------------------------
-postParams.minObjectSize          = app.comet_handles.segmentationOptions.minObjectSize;
-postParams.closingRadius          = app.comet_handles.segmentationOptions.closingRadius;
-postParams.CometThAddFactor       = app.comet_handles.CometThAddFactor;
-postParams.CometDiskDilation      = app.comet_handles.CometSizeDiskDilation;
-postParams.HeadThAddFactor        = app.comet_handles.HeadThAddFactor;
-postParams.HeadDiskDilation       = app.comet_handles.HeadSizeDiskDilation;
-postParams.flag_ThresholdMode     = app.comet_handles.flag_ThresholdMode;
-postParams.flag_ThresholdHeadMode = app.comet_handles.flag_ThresholdHeadMode;
+postParams = postProcessingParams(app.comet_handles);
 
 % -------------------------------------------------------------------------
 % Segment images
@@ -193,12 +119,82 @@ end
 
 if ishandle(wb), close(wb); end
 
-message = {'Segmentation complete.'; ''; ...
-           [num2str(numIm2Segment), ' image(s) processed.']};
-if ~isempty(failedImages)
-    failedList   = strjoin(arrayfun(@num2str, failedImages, 'UniformOutput', false), ', ');
-    message{end+1} = '';
-    message{end+1} = ['WARNING: ' num2str(numel(failedImages)) ' image(s) failed (index): ' failedList];
-end
+message = segmentationSummary(numIm2Segment, failedImages);
 bool = 1;
+end
+
+% -------------------------------------------------------------------------
+function [net, classNames, patchSize, message] = openModel(modelPath)
+% Load the network behind a "please wait" box. message is [] on success.
+net        = [];
+classNames = [];
+patchSize  = [];
+message    = [];
+
+try
+    dlgHandle = msgbox('Loading the model, please wait...', 'Loading', 'help');
+
+    % Memory check (Windows only)
+    if ispc
+        sysMem        = memory;
+        modelFileInfo = dir(modelPath);
+        if sysMem.MaxPossibleArrayBytes < modelFileInfo.bytes
+            if ishandle(dlgHandle), close(dlgHandle); end
+            message = {'Not enough memory to load the segmentation model.'};
+            return
+        end
+    end
+
+    [net, modelInfo, loadMessage] = loadSegmentationModel( ...
+        modelPath, RequireMetadata=true);
+
+    % The loader reports a missing network or missing classNames/patchSize
+    % metadata with the same message text as before; an unreadable file
+    % still raises and is handled by the catch below.
+    if ~isempty(loadMessage)
+        if ishandle(dlgHandle), close(dlgHandle); end
+        message = loadMessage;
+        return
+    end
+
+    classNames = modelInfo.classNames;
+    patchSize  = modelInfo.patchSize;
+
+catch me
+    if ishandle(dlgHandle), close(dlgHandle); end
+    message = {me.message; ''; ...
+               'Please select a valid model in Segmentation Options.'};
+    return
+end
+
+if ishandle(dlgHandle), close(dlgHandle); end
+end
+
+% -------------------------------------------------------------------------
+function useGPU = gpuWanted(env)
+% True when the chosen environment allows a GPU and MATLAB supports the one present.
+useGPU = false;
+if strcmp(env, 'auto') || strcmp(env, 'gpu') || strcmp(env, 'multi-gpu')
+    try
+        g = gpuDevice;
+        if g.DeviceSupported
+            useGPU = true;
+        end
+    catch
+        % No compatible GPU available — fall back to CPU silently
+    end
+end
+end
+
+% -------------------------------------------------------------------------
+function postParams = postProcessingParams(comet_handles)
+% The GUI settings under the field names postProcessSegmentation expects.
+postParams.minObjectSize          = comet_handles.segmentationOptions.minObjectSize;
+postParams.closingRadius          = comet_handles.segmentationOptions.closingRadius;
+postParams.CometThAddFactor       = comet_handles.CometThAddFactor;
+postParams.CometDiskDilation      = comet_handles.CometSizeDiskDilation;
+postParams.HeadThAddFactor        = comet_handles.HeadThAddFactor;
+postParams.HeadDiskDilation       = comet_handles.HeadSizeDiskDilation;
+postParams.flag_ThresholdMode     = comet_handles.flag_ThresholdMode;
+postParams.flag_ThresholdHeadMode = comet_handles.flag_ThresholdHeadMode;
 end

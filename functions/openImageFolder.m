@@ -35,42 +35,14 @@ if ~isempty(PathInputFolder) && all(PathInputFolder~=0)
         defSelection=inputOptions{4};
         iSel=bttnChoiseDialog(inputOptions, 'Load images', defSelection,...
             'Which channel do you want load?');
-        flag_channelToLoad = iSel;
         wb = waitbar(0,sprintf('Importing images. Please wait! \n %d / %d Images', 0, NumImages));
-        for i=1:NumImages
-            referenceFrame = imread(fullfile(PathInputFolder, dirList(i).name));
-            [row, col, ch, t] = size(referenceFrame);
-            if i>1 && (row_old ~= row || col_old ~= col || ch_old ~= ch || t_old ~= t)
-                errorString = {['All the input images must be of the same size.';'';'Image: "' char(dirList(i).name) '" is of a different size.']};
-                appTextDlg(app, errorString, 'Error', 'error')
-                if ishandle(wb), close(wb), end
-                return
-            end
-
-            if i==1 && ~isa(referenceFrame, 'uint8')
-                errorString = {'The input images must be gray-level 8-bit images.';'';'The images have been converted accordingly.'};
-                appTextDlg(app, errorString, 'Message', 'help')
-            end
-            
-            if size(referenceFrame, 3)~=1
-                if flag_channelToLoad == 1 || flag_channelToLoad == 2 || flag_channelToLoad == 3
-                    referenceFrame = referenceFrame(:,:,flag_channelToLoad);
-                elseif flag_channelToLoad == 4
-                    referenceFrame = rgb2gray(referenceFrame);
-                else
-                    errorString = {'Incorrect selection.'};
-                    appTextDlg(app, errorString, 'Error', 'error')
-                end
-            end
-
-            Imgs_Ori(:,:,1,i) = uint8(referenceFrame);
-            clear referenceFrame
-            row_old = row; col_old = col; ch_old = ch; t_old = t;
-            if ishandle(wb)
-                waitbar(i/NumImages,wb,sprintf('Importing images. Please wait! \n %d / %d Images', i, NumImages));
-            else
-                wb = waitbar(i,sprintf('Importing images. Please wait! \n %d / %d Images', i, NumImages));
-            end
+        [Imgs_Ori, mismatchName, wb] = readImageStack(Imgs_Ori, PathInputFolder, ImgsNames, iSel, ...
+            @(kind) showNotice(app, kind), @(wb, i) showProgress(wb, i, NumImages), wb);
+        if ~isempty(mismatchName)
+            errorString = {['All the input images must be of the same size.';'';'Image: "' char(mismatchName) '" is of a different size.']};
+            appTextDlg(app, errorString, 'Error', 'error')
+            if ishandle(wb), close(wb), end
+            return
         end
         if ishandle(wb), close(wb), end
         
@@ -86,28 +58,14 @@ if ~isempty(PathInputFolder) && all(PathInputFolder~=0)
         end
         
         % Check for seeing if the user click on the correct load button
-        flagEstimated_FluorescenceImages = checkFluorescentImages(Imgs_Ori(:,:,1,i));
+        flagEstimated_FluorescenceImages = checkFluorescentImages(Imgs_Ori(:,:,1,NumImages));
         if flagEstimated_FluorescenceImages ~= app.comet_handles.FluorescenceImages
-            % Construct a questdlg with two options
-            if app.comet_handles.FluorescenceImages==1
-                choice = questdlg('Are you sure that you loaded fluorescent images?', ...
-                    'Check input images', ...
-                    'Yes','No','Yes');
-            else
-                choice = questdlg('Are you sure that you loaded non-fluorescent images?', ...
-                    'Check input images', ...
-                    'Yes','No','Yes');
-            end
-            % Handle response
-            switch choice
-                case 'Yes'
-                otherwise
-                    errorString = {'Please, re-load the images using the correct button.'};
-                    appTextDlg(app, errorString, 'Error', 'error')
-                    clear Imgs_Ori MinValue MaxValue referenceFrame ImageName PathInputFolder dirList
-                    app.comet_handles.LoadImagesOngoing = 0;
-                    app.comet_handles.FluorescenceImages = 0;
-                    return
+            if ~userConfirmsStaining(app.comet_handles.FluorescenceImages)
+                errorString = {'Please, re-load the images using the correct button.'};
+                appTextDlg(app, errorString, 'Error', 'error')
+                app.comet_handles.LoadImagesOngoing = 0;
+                app.comet_handles.FluorescenceImages = 0;
+                return
             end
         end
         
@@ -119,10 +77,7 @@ if ~isempty(PathInputFolder) && all(PathInputFolder~=0)
         d = double(MaxValue); % Original Intesity values
         
         % Modify the original images by stretching
-        Imgs_Stretched = Imgs_Ori;
-        Imgs_Stretched(Imgs_Stretched>MaxValue) = MaxValue;
-        Imgs_Stretched(Imgs_Stretched<MinValue) = MinValue;
-        Imgs_Stretched = ((Imgs_Stretched-c).*((b-a)/(d-c)))+a;
+        Imgs_Stretched = stretchIntensity(Imgs_Ori, MinValue, MaxValue);
         if app.comet_handles.FluorescenceImages == 0
             Imgs_Stretched = imcomplement(Imgs_Stretched);
             Imgs_Ori = imcomplement(Imgs_Ori);
@@ -146,39 +101,12 @@ if ~isempty(PathInputFolder) && all(PathInputFolder~=0)
         app.comet_handles.IndImgShown = 1;
         app.comet_handles.PathInputFolderOriginal = PathInputFolder;
         app.comet_handles.LoadImagesOngoing = 0;
-        set(app.text_Num,'Text', ['Image: ' '1' '/' num2str(NumImages)]);
-        set(app.text_Name,'Text', ['Image: ' char(app.comet_handles.dirList(ceil(1)).name)]);
-        imshow(composeImage(app.comet_handles.Imgs_Stretched(:,:,:,app.comet_handles.IndImgShown)), [], 'Parent', app.axes1);
-        app.axes1.XAxis.Visible = 'off';
-        app.axes1.YAxis.Visible = 'off';
-        app.axes1.XTickLabel = [];
-        app.axes1.YTickLabel = [];
-        app.axes1.BackgroundColor = [0 0 0];
-        app.axes1.Toolbar.Visible = "off";
-        app.axes1.XLim = [0, app.comet_handles.ImageSize(2)];
-        app.axes1.YLim = [0, app.comet_handles.ImageSize(1)];
-        pause(.1)
-        drawnow
-        pause(.1)
+        showFirstImage(app)
         bool = 1;
         
     catch
-        if exist("PathInputFolder", 'var') && exist("dirList", 'var') && exist("NumImages", 'var')
-            for i=1:NumImages
-                info = imfinfo(fullfile(PathInputFolder, dirList(i).name));
-                if size(info,1) ~= 1
-                    errorString = {["Please, select a compatible image.";"";"";...
-                        "The input image:";"";"";...
-                        fullfile(PathInputFolder, dirList(i).name);...
-                        "is a multi layer image. Please use single layer images."]};
-                    break
-                else
-                    errorString = {["Something went wrong.";"";"";...
-                        "Please contact the developeres:";"";"";...
-                        "beleonattila@gmail.com";...
-                        "filippo.piccinini85@gmail.com"]};
-                end
-            end
+        if exist("dirList", 'var') && exist("NumImages", 'var')
+            errorString = describeLoadError(PathInputFolder, dirList);
         else
             errorString = {["Please, select a compatible image.";"";"";...
                 "The input folder must contain only images and no other files.";"";"";...
@@ -191,4 +119,73 @@ if ~isempty(PathInputFolder) && all(PathInputFolder~=0)
     
 else
     app.comet_handles.FluorescenceImages = 0;
+end
+end
+
+% -------------------------------------------------------------------------
+function showNotice(app, kind)
+% Messages readImageStack asks for while it reads.
+switch kind
+    case 'converted'
+        appTextDlg(app, {'The input images must be gray-level 8-bit images.';'';'The images have been converted accordingly.'}, 'Message', 'help')
+    case 'badChannel'
+        appTextDlg(app, {'Incorrect selection.'}, 'Error', 'error')
+end
+end
+
+% -------------------------------------------------------------------------
+function wb = showProgress(wb, i, NumImages)
+if ishandle(wb)
+    waitbar(i/NumImages,wb,sprintf('Importing images. Please wait! \n %d / %d Images', i, NumImages));
+else
+    wb = waitbar(i,sprintf('Importing images. Please wait! \n %d / %d Images', i, NumImages));
+end
+end
+
+% -------------------------------------------------------------------------
+function tf = userConfirmsStaining(isFluorescent)
+if isFluorescent==1
+    question = 'Are you sure that you loaded fluorescent images?';
+else
+    question = 'Are you sure that you loaded non-fluorescent images?';
+end
+tf = strcmp(questdlg(question, 'Check input images', 'Yes','No','Yes'), 'Yes');
+end
+
+% -------------------------------------------------------------------------
+function errorString = describeLoadError(PathInputFolder, dirList)
+% Say why loading failed: a multi layer image, or something else.
+for i=1:length(dirList)
+    info = imfinfo(fullfile(PathInputFolder, dirList(i).name));
+    if size(info,1) ~= 1
+        errorString = {["Please, select a compatible image.";"";"";...
+            "The input image:";"";"";...
+            fullfile(PathInputFolder, dirList(i).name);...
+            "is a multi layer image. Please use single layer images."]};
+        break
+    else
+        errorString = {["Something went wrong.";"";"";...
+            "Please contact the developeres:";"";"";...
+            "beleonattila@gmail.com";...
+            "filippo.piccinini85@gmail.com"]};
+    end
+end
+end
+
+% -------------------------------------------------------------------------
+function showFirstImage(app)
+set(app.text_Num,'Text', ['Image: ' '1' '/' num2str(app.comet_handles.NumImages)]);
+set(app.text_Name,'Text', ['Image: ' char(app.comet_handles.dirList(ceil(1)).name)]);
+imshow(composeImage(app.comet_handles.Imgs_Stretched(:,:,:,app.comet_handles.IndImgShown)), [], 'Parent', app.axes1);
+app.axes1.XAxis.Visible = 'off';
+app.axes1.YAxis.Visible = 'off';
+app.axes1.XTickLabel = [];
+app.axes1.YTickLabel = [];
+app.axes1.BackgroundColor = [0 0 0];
+app.axes1.Toolbar.Visible = "off";
+app.axes1.XLim = [0, app.comet_handles.ImageSize(2)];
+app.axes1.YLim = [0, app.comet_handles.ImageSize(1)];
+pause(.1)
+drawnow
+pause(.1)
 end

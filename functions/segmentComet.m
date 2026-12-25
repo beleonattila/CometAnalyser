@@ -60,30 +60,9 @@ imageComulative = Img(:);
 if flag_ThresholdMode == 0
     % Fit freehand selection
     BWthreshold = 0;
-    BinThresh = 0;
-elseif flag_ThresholdMode == 1
-    % Otsu
-    [BWthreshold, EffectivenessMetric] = graythresh(imageComulative);
-elseif flag_ThresholdMode == 2
-    % Triangle
-    [counts, binLocations] = imhist(imageComulative);
-    HistoCountVector = counts;
-    PeakRightOrLeft = 'Left';
-    TailRightOrLeft = 'Right';
-    version = 0;
-    BinThresh = HistoTriangleThreshold(HistoCountVector, PeakRightOrLeft, TailRightOrLeft, version);
-    BWthreshold = binLocations(BinThresh)/length(binLocations);
 else
-    % Average between Otsu and Triangle
-    [BWthresholdOtsu, EffectivenessMetric] = graythresh(imageComulative);
-    [counts, binLocations] = imhist(imageComulative);
-    HistoCountVector = counts;
-    PeakRightOrLeft = 'Left';
-    TailRightOrLeft = 'Right';
-    version = 0;
-    BinThresh = HistoTriangleThreshold(HistoCountVector, PeakRightOrLeft, TailRightOrLeft, version);
-    BWthresholdTriangle = binLocations(BinThresh)/length(binLocations);
-    BWthreshold = (BWthresholdOtsu+BWthresholdTriangle)/2;
+    % 1=Otsu, 2=Triangle, else the average of the two.
+    BWthreshold = computeAutoThreshold(imageComulative, flag_ThresholdMode);
 end
 
 % Mask creation
