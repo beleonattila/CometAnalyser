@@ -5,8 +5,11 @@ function [bool, message] = predictImageSegmentation(app, method)
 % NAME: predictImageSegmentation (version 2.0)
 %
 % Automatic segmentation using pre-trained U-Net with sliding window
-% inference, followed by morphological post-processing and watershed
-% splitting of touching comets.
+% inference, followed by morphological post-processing.
+%
+% If the four comet and head adjustments (threshold offset and dilation) are
+% all zero, the masks of the network are used as they are. Only objects below
+% the minimum size are removed. Otherwise:
 %
 % Post-processing reuses segmentComet and segmentHead for consistency
 % with the manual segmentation pipeline.
@@ -69,6 +72,11 @@ end
 % -------------------------------------------------------------------------
 postParams = postProcessingParams(app.comet_handles);
 
+% All four comet and head adjustments at zero: keep the masks of the network.
+% The threshold modes play no role then.
+useOriginalMasks = ~any([postParams.CometThAddFactor, postParams.CometDiskDilation, ...
+    postParams.HeadThAddFactor, postParams.HeadDiskDilation]);
+
 % -------------------------------------------------------------------------
 % Segment images
 % -------------------------------------------------------------------------
@@ -98,8 +106,12 @@ for i = 1:numIm2Segment
         % Original uint8 image for watershed and segmentComet/segmentHead
         Img = app.comet_handles.Imgs_Stretched(:,:,1,imgIdx);
 
-        % Post-processing: cleanup + watershed + per-object segmentation
-        [segmentedComet, segmentedHead] = postProcessSegmentation(C8, Img, postParams);
+        if useOriginalMasks
+            [segmentedComet, segmentedHead] = originalNetworkMasks(C8, postParams.minObjectSize);
+        else
+            % Post-processing: cleanup + watershed + per-object segmentation
+            [segmentedComet, segmentedHead] = postProcessSegmentation(C8, Img, postParams);
+        end
         clear C8
 
         % Write results to app
@@ -177,9 +189,7 @@ useGPU = false;
 if strcmp(env, 'auto') || strcmp(env, 'gpu') || strcmp(env, 'multi-gpu')
     try
         g = gpuDevice;
-        if g.DeviceSupported
-            useGPU = true;
-        end
+        useGPU = g.DeviceSupported;
     catch
         % No compatible GPU available — fall back to CPU silently
     end
