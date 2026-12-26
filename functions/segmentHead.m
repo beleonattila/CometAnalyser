@@ -56,32 +56,10 @@ end
 MaskComet = uint8(MaskComet);
 imageComulative = Img(MaskComet>0);
 
-% Automatic threshold
-if flag_ThresholdMode == 1
-    % Otsu
-    [BWthreshold, EffectivenessMetric] = graythresh(imageComulative);
-    BinThresh = BWthreshold*255;
-elseif flag_ThresholdMode == 2
-    % Triangle
-    [counts, binLocations] = imhist(imageComulative);
-    HistoCountVector = counts;
-    PeakRightOrLeft = 'Left';
-    TailRightOrLeft = 'Right';
-    version = 0;
-    BinThresh = HistoTriangleThreshold(HistoCountVector, PeakRightOrLeft, TailRightOrLeft, version);
-    BWthreshold = binLocations(BinThresh)/length(binLocations);
-else
-    % Average between Otsu and Triangle
-    [BWthresholdOtsu, EffectivenessMetric] = graythresh(imageComulative);
-    [counts, binLocations] = imhist(imageComulative);
-    HistoCountVector = counts;
-    PeakRightOrLeft = 'Left';
-    TailRightOrLeft = 'Right';
-    version = 0;
-    BinThresh = HistoTriangleThreshold(HistoCountVector, PeakRightOrLeft, TailRightOrLeft, version);
-    BWthresholdTriangle = binLocations(BinThresh)/length(binLocations);
-    BWthreshold = (BWthresholdOtsu+BWthresholdTriangle)/2;
-end
+% Automatic threshold (1=Otsu, 2=Triangle, else the average of the two).
+% Note: unlike segmentComet there is no mode 0 here, so mode 0 lands in
+% the average branch. That is the behaviour this call keeps.
+BWthreshold = computeAutoThreshold(imageComulative, flag_ThresholdMode);
 
 % Mask creation
 BinThresh = BWthreshold*255;

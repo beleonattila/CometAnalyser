@@ -36,12 +36,12 @@ function [segmentedComet, segmentedHead] = postProcessSegmentation(C8, Img, para
 % -------------------------------------------------------------------------
 minObjectSize  = getParam(params, 'minObjectSize',          100);
 closingRadius  = getParam(params, 'closingRadius',          20);
-CometThAdd     = getParam(params, 'CometThAddFactor',       0);
-CometDiskDil   = getParam(params, 'CometDiskDilation',      0);
-HeadThAdd      = getParam(params, 'HeadThAddFactor',        0);
-HeadDiskDil    = getParam(params, 'HeadDiskDilation',       0);
-thMode         = getParam(params, 'flag_ThresholdMode',     1);
-thHeadMode     = getParam(params, 'flag_ThresholdHeadMode', 1);
+roiParams.CometThAddFactor       = getParam(params, 'CometThAddFactor',       0);
+roiParams.CometDiskDilation      = getParam(params, 'CometDiskDilation',      0);
+roiParams.HeadThAddFactor        = getParam(params, 'HeadThAddFactor',        0);
+roiParams.HeadDiskDilation       = getParam(params, 'HeadDiskDilation',       0);
+roiParams.flag_ThresholdMode     = getParam(params, 'flag_ThresholdMode',     1);
+roiParams.flag_ThresholdHeadMode = getParam(params, 'flag_ThresholdHeadMode', 1);
 
 % -------------------------------------------------------------------------
 % Step 1: Build binary foreground mask
@@ -82,54 +82,26 @@ end
 % -------------------------------------------------------------------------
 % Step 4: Per-object segmentation using existing pipeline
 % -------------------------------------------------------------------------
-segmentedComet = zeros(size(C8), 'uint8');
-segmentedHead  = zeros(size(C8), 'uint8');
-
 % Pre-filter image — same as ROI_processing.m
 ImgFiltered = medfilt2(Img, [5 5], 'symmetric');
 ImgFiltered = imgaussfilt(ImgFiltered, 1);
 
 props = regionprops(labeled, 'BoundingBox');
 
+pad   = 30;
+H_img = size(C8, 1);
+W_img = size(C8, 2);
+boxes = zeros(numObjects, 4);
 for i = 1:numObjects
-    bb    = props(i).BoundingBox;
-    pad   = 30;
-    H_img = size(C8, 1);
-    W_img = size(C8, 2);
-
-    r1 = max(1,     floor(bb(2)) - pad);
-    r2 = min(H_img, floor(bb(2) + bb(4)) + pad);
-    c1 = max(1,     floor(bb(1)) - pad);
-    c2 = min(W_img, floor(bb(1) + bb(3)) + pad);
-
-    ROIimg  = ImgFiltered(r1:r2, c1:c2);
-    ROIsegm = uint8(labeled(r1:r2, c1:c2) == i);
-
-    if ~any(ROIsegm(:))
-        continue
-    end
-
-    [MaskComet, ~] = segmentComet(ROIimg, ROIsegm, ...
-        CometThAdd, CometDiskDil, thMode);
-
-    if ~any(MaskComet(:))
-        continue
-    end
-
-    [MaskHead, ~] = segmentHead(ROIimg, MaskComet, ...
-        HeadThAdd, HeadDiskDil, thHeadMode);
-
-    % Write back to full image
-    cometROI = segmentedComet(r1:r2, c1:c2);
-    cometROI(MaskComet > 0) = 255;
-    segmentedComet(r1:r2, c1:c2) = cometROI;
-
-    if ~isempty(MaskHead) && any(MaskHead(:))
-        headROI = segmentedHead(r1:r2, c1:c2);
-        headROI(MaskHead > 0) = 255;
-        segmentedHead(r1:r2, c1:c2) = headROI;
-    end
+    bb = props(i).BoundingBox;
+    boxes(i, :) = [max(1,     floor(bb(2)) - pad), ...
+                   min(H_img, floor(bb(2) + bb(4)) + pad), ...
+                   max(1,     floor(bb(1)) - pad), ...
+                   min(W_img, floor(bb(1) + bb(3)) + pad)];
 end
+
+[segmentedComet, segmentedHead] = segmentLabeledObjects( ...
+    ImgFiltered, labeled, 1:numObjects, boxes, roiParams);
 end
 
 % -------------------------------------------------------------------------

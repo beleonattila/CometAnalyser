@@ -48,3 +48,19 @@ StandaloneCometAnalyser/
 
 # Helper file
 CometAnalyser_GUI_APP.mlapp.txt
+
+# Tool output (extracted .mlapp code, metric reports, test results)
+build/
+out/
+
+# Claude Code files
+/CLAUDE.md
+/Claude/
+
+# Refactoring helpers (local only, not part of the app)
+/tools/
+/.github/
+/tests/
+
+# Sample images, annotations, training sets and pretrained models (local data)
+/images/

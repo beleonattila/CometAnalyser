@@ -269,16 +269,7 @@ end
 function savePatch(patchImg, patchMsk, name, outImgDir, outMskDir)
 % Image — single precision TIFF
 imgPath = fullfile(outImgDir, [name, '.tif']);
-t = Tiff(imgPath, 'w');
-t.setTag('Photometric',         Tiff.Photometric.MinIsBlack);
-t.setTag('ImageLength',         size(patchImg, 1));
-t.setTag('ImageWidth',          size(patchImg, 2));
-t.setTag('BitsPerSample',       32);
-t.setTag('SampleFormat',        Tiff.SampleFormat.IEEEFP);
-t.setTag('SamplesPerPixel',     1);
-t.setTag('PlanarConfiguration', Tiff.PlanarConfiguration.Chunky);
-t.write(patchImg);
-t.close();
+writeSingleTiff(imgPath, patchImg);
 
 % Mask — uint8 PNG (preserves label values 0/127/255)
 mskPath = fullfile(outMskDir, [name, '.png']);

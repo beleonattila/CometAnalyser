@@ -95,16 +95,7 @@ for i = 1:nImages
         img = img / 255;
     end
     imgPath = fullfile(path, imagesFolderName, [baseName, '.tif']);
-    t = Tiff(imgPath, 'w');
-    t.setTag('Photometric',         Tiff.Photometric.MinIsBlack);
-    t.setTag('ImageLength',         size(img, 1));
-    t.setTag('ImageWidth',          size(img, 2));
-    t.setTag('BitsPerSample',       32);
-    t.setTag('SampleFormat',        Tiff.SampleFormat.IEEEFP);
-    t.setTag('SamplesPerPixel',     1);
-    t.setTag('PlanarConfiguration', Tiff.PlanarConfiguration.Chunky);
-    t.write(img);
-    t.close();
+    writeSingleTiff(imgPath, img);
 
     if ishandle(wb)
         waitbar(i/nImages, wb, sprintf('%d / %d Saving. Please wait...', i, nImages))

@@ -50,14 +50,8 @@ end
 
 % Fluorescent or Silver stained
 if isempty(comet_handles.FluorescenceImages)
-    answer = questdlg('Is this project SILVER STAINED or FLUORESCENT?','Project type','Silver Stained','Fluorescent','Silver Stained');
-    if ~isempty(answer)
-        if strcmp(answer,'Silver Stained')
-            comet_handles.FluorescenceImages = 0;
-        else
-            comet_handles.FluorescenceImages = 1;
-        end
-    else
+    comet_handles.FluorescenceImages = askStaining();
+    if isempty(comet_handles.FluorescenceImages)
         bool = 0;
         return
     end
@@ -65,12 +59,8 @@ end
 
 % Image extension
 if isempty(comet_handles.ImageFormat)
-    uiwait(helpdlg('Please set the format of images.'))
-    extensionTypes = {'jpg','bmp','png','tif','tiff'};
-    answer = listdlg('PromptString','Image format','SelectionMode','single','ListString',extensionTypes);
-    if ~isempty(answer)
-        comet_handles.ImageFormat = extensionTypes{answer};
-    else
+    comet_handles.ImageFormat = askImageFormat();
+    if isempty(comet_handles.ImageFormat)
         bool = 0;
         return
     end
@@ -107,14 +97,11 @@ if isempty(comet_handles.dirList)
                     end
                 end
             end
-            uiwait(helpdlg('Please set the format of images.'))
-            extensionTypes = {'jpg','bmp','png','tif','tiff'};
-            answer = listdlg('PromptString','Image format','SelectionMode','single','ListString',extensionTypes);
-            if ~isempty(answer)
-                comet_handles.ImageFormat = extensionTypes{answer};
-            else
+            newFormat = askImageFormat();
+            if isempty(newFormat)
                 return
             end
+            comet_handles.ImageFormat = newFormat;
         end
     end
 end
@@ -129,21 +116,49 @@ if isempty(comet_handles.IndImgShown)
     comet_handles.IndImgShown = 1;
 end
 
-if ~isempty(comet_handles.Classes)
-    classNames = fieldnames(comet_handles.Classes);
-    comet_handles.ClassCounter = numel(classNames);
-    comet_handles = classVersionControl(comet_handles);
-else
-    % Set Imgs_Stretched
-    if isempty(comet_handles.Imgs_Stretched)
-        comet_handles.Imgs_Stretched = oldComposed2NewStretched(comet_handles.Imgs_Composed);
-    else
-        tempImgs_Stretched = oldComposed2NewStretched(comet_handles.Imgs_Composed);
-        comet_handles.Imgs_Stretched(:,:,2:3,:) = tempImgs_Stretched(:,:,2:3,:);
-    end
-end
+comet_handles = convertLayers(comet_handles);
 
 comet_handles.Imgs_Ori = comet_handles.Imgs_Stretched(:,:,1,:);
 comet_handles.Imgs_Composed = [];
 
 bool = 1;
+end
+
+% -------------------------------------------------------------------------
+function isFluorescent = askStaining()
+% 0 silver stained, 1 fluorescent, [] when the user closed the dialog.
+isFluorescent = [];
+answer = questdlg('Is this project SILVER STAINED or FLUORESCENT?','Project type','Silver Stained','Fluorescent','Silver Stained');
+if ~isempty(answer)
+    isFluorescent = double(~strcmp(answer,'Silver Stained'));
+end
+end
+
+% -------------------------------------------------------------------------
+function imageFormat = askImageFormat()
+% [] when the user cancelled.
+imageFormat = [];
+uiwait(helpdlg('Please set the format of images.'))
+extensionTypes = {'jpg','bmp','png','tif','tiff'};
+answer = listdlg('PromptString','Image format','SelectionMode','single','ListString',extensionTypes);
+if ~isempty(answer)
+    imageFormat = extensionTypes{answer};
+end
+end
+
+% -------------------------------------------------------------------------
+function comet_handles = convertLayers(comet_handles)
+% Build the ID layers of Imgs_Stretched from the old Imgs_Composed.
+if ~isempty(comet_handles.Classes)
+    comet_handles.ClassCounter = numel(fieldnames(comet_handles.Classes));
+    comet_handles = classVersionControl(comet_handles);
+    return
+end
+
+converted = oldComposed2NewStretched(comet_handles.Imgs_Composed);
+if isempty(comet_handles.Imgs_Stretched)
+    comet_handles.Imgs_Stretched = converted;
+else
+    comet_handles.Imgs_Stretched(:,:,2:3,:) = converted(:,:,2:3,:);
+end
+end
